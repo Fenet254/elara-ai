@@ -1,8 +1,9 @@
-﻿import { Download, User } from "lucide-react";
+import { Download, User } from "lucide-react";
 import type { RefObject } from "react";
 import { API, CHIPS } from "./data";
 import type { Extra, Message } from "./data";
-import { JourneyCard, SmallAvatar } from "./art";
+import { JourneyCard } from "./art";
+import { SmallAvatar } from "./avatar";
 import { RichText } from "./widgets";
 
 type Props = {
@@ -24,6 +25,9 @@ export function Messages({ messages, waiting, bottomRef, onAsk }: Props) {
               <div className="bubble-ai px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words">
                 <RichText text={msg.text} />
               </div>
+              {msg.sources && msg.sources.length > 0 && (
+                <div className="text-[11px] soft mt-1.5">Source: {msg.sources.map((s) => s.title).join(" \u00B7 ")}</div>
+              )}
               {msg.extra === "journey" && <JourneyCard onMore={() => onAsk("Tell me more about your journey", "journey")} />}
               {msg.files?.map((file) => (
                 <a key={file.url} href={`${API}${file.url}`} target="_blank" rel="noreferrer" className="chip mt-3 mr-2 inline-flex items-center gap-2">

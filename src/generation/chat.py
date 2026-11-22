@@ -3,20 +3,27 @@ import re
 import time
 from pathlib import Path
 
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 
-from src.retrieval.retriever import HybridRetriever
+from src.generation.brain import BRAIN, META, use_full_brain
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-3.6-flash"))
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=types.HttpOptions(timeout=60000))
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+THINKING_LEVELS = ("MINIMAL", "LOW")
 
-retriever = HybridRetriever()
-try:
-    retriever.retrieve("warm up", top_k=1)
-except Exception:
-    pass
+_retriever = None
+
+
+def get_retriever():
+    global _retriever
+    if _retriever is None:
+        from src.retrieval.retriever import HybridRetriever
+
+        _retriever = HybridRetriever()
+    return _retriever
 
 SYSTEM_PROMPT = """You are Elara, Fenet Gizaw's personal AI assistant. You are NOT 
 Fenet. You always speak about her in third person - "Fenet is," "she built," 
@@ -92,11 +99,23 @@ FUN_TONE = (
     "her first calculator took almost two weeks because division would not work, "
     "her first To-Do app forgot every task on refresh, she asks a lot of questions, "
     "she made 1,293 commits in 2025 and Tuesday was her busiest day. "
-    "Tease her warmly and never put her down. If a joke would need a fact you do not have, make a different joke."
+    "Tease her warmly and never put her down. If a joke would need a fact you do not have, make a different joke. Never announce that you will not mention something and then mention it; tell the joke directly."
 )
 
 
-def build_prompt(query, mode, history, context):
+CITE_RULE = (
+    "Reply format: begin with one line that starts with SOURCES: followed by the 1 to 3 SOURCE paths you relied on most, "
+    "copied exactly and separated by ' | '. Then a blank line, then your answer. Never mention this format."
+)
+
+BRAIN_RULE = (
+    "Below is everything known about Fenet, as documents that each start with '### SOURCE <path> | <title>'. "
+    "Read across all of them, connect facts from different documents, and explain in your own words like someone "
+    "who knows her well. Never copy sentences from a document."
+)
+
+
+def build_prompt(query, mode, history, context, cite=False):
     tone_note = (
         FUN_TONE
         if mode == "fun"
@@ -108,50 +127,120 @@ def build_prompt(query, mode, history, context):
         history_text = "\n\nCONVERSATION SO FAR:\n" + "\n".join(
             f"{'Visitor' if role == 'user' else 'Elara'}: {text}" for role, text in recent
         )
-    return f"{SYSTEM_PROMPT}\n\n{tone_note}\n\nCONTEXT:\n{context}{history_text}\n\nNEW MESSAGE FROM VISITOR:\n{query}"
+    tail = f"\n\n{CITE_RULE}" if cite else ""
+    return f"{SYSTEM_PROMPT}\n\nCONTEXT:\n{context}\n\n{tone_note}{history_text}\n\nNEW MESSAGE FROM VISITOR:\n{query}{tail}"
 
 
-def answer_stream(query, mode="professional", history=None):
-    small_talk = is_small_talk(query)
-    if small_talk:
-        context = "No lookup needed for small talk."
-    else:
-        results = retriever.retrieve(query, top_k=5)
-        context = "\n\n---\n\n".join(f"[{r['metadata']['title']}]\n{r['text']}" for r in results)
+def prepare(query):
+    if is_small_talk(query):
+        return "No lookup needed for small talk.", [], True
+    if use_full_brain():
+        return f"{BRAIN_RULE}\n\n{BRAIN}", [], False, True
+    results = get_retriever().retrieve(query, top_k=8)
+    context = "\n\n---\n\n".join(f"[{r['metadata']['title']}]\n{r['text']}" for r in results)
+    sources = []
+    seen = set()
+    for r in results:
+        meta = r["metadata"]
+        key = meta.get("source", meta.get("title", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        sources.append({
+            "title": meta.get("title", key),
+            "source": meta.get("source", ""),
+            "category": meta.get("category", ""),
+            "tags": meta.get("tags", ""),
+            "status": meta.get("status", ""),
+        })
+    return context, sources[:4], False
 
-    prompt = build_prompt(query, mode, history, context)
-    limit = 300 if small_talk else 900
+
+def parse_sources(head):
+    found = []
+    for item in re.split(r"[|,;]", head.split(":", 1)[1]):
+        key = item.strip().strip("`*[]() ")
+        if key in META and all(entry["source"] != key for entry in found):
+            found.append({"source": key, **META[key]})
+    return found[:4]
+
+
+def take_sources(buffer, sources):
+    head, _, rest = buffer.partition("\n")
+    if head.strip().upper().startswith("SOURCES:"):
+        sources.extend(parse_sources(head))
+        return rest.lstrip("\n")
+    return buffer
+
+
+def split_header(pieces, sources):
+    buffer = ""
+    settled = False
+    for piece in pieces:
+        if settled:
+            yield piece
+            continue
+        buffer += piece
+        if "\n" in buffer or len(buffer) > 400:
+            settled = True
+            text = take_sources(buffer, sources)
+            if text:
+                yield text
+    if not settled and buffer:
+        text = take_sources(buffer, sources)
+        if text:
+            yield text
+
+
+def raw_stream(prompt, limit):
     produced = False
     last_error = None
 
-    for attempt in range(2):
+    for level in THINKING_LEVELS:
         try:
-            response = model.generate_content(
-                prompt,
-                stream=True,
-                generation_config={"temperature": 0.8, "max_output_tokens": limit},
-                request_options={"timeout": 60},
+            stream = client.models.generate_content_stream(
+                model=MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.8,
+                    max_output_tokens=limit,
+                    thinking_config=types.ThinkingConfig(thinking_level=level),
+                ),
             )
-            for chunk in response:
-                try:
-                    piece = chunk.text
-                except ValueError:
-                    continue
+            finish = None
+            for chunk in stream:
+                if chunk.candidates and chunk.candidates[0].finish_reason:
+                    finish = chunk.candidates[0].finish_reason
+                piece = chunk.text
                 if piece:
                     produced = True
                     yield piece
             if produced:
+                if "MAX_TOKENS" in str(finish):
+                    yield "\u2026"
                 return
             last_error = RuntimeError("empty response")
         except Exception as error:
             if produced:
                 return
             last_error = error
-            if "429" in str(error):
+            if "429" in str(error) or "RESOURCE_EXHAUSTED" in str(error):
                 break
-            time.sleep(1)
 
+    print(f"[gemini error] {type(last_error).__name__}: {last_error}", flush=True)
     raise AnswerError(friendly_error(last_error))
+
+
+def answer_stream(query, mode="professional", history=None, prepared=None):
+    context, sources, small_talk, *rest = prepared or prepare(query)
+    cite = bool(rest and rest[0])
+    prompt = build_prompt(query, mode, history, context, cite)
+    limit = 800 if small_talk else 3000
+    pieces = raw_stream(prompt, limit)
+    if cite:
+        yield from split_header(pieces, sources)
+    else:
+        yield from pieces
 
 
 def answer(query, mode="professional", history=None):

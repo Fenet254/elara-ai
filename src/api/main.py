@@ -1,5 +1,6 @@
-﻿import json
+import json
 import re
+import time
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from src.generation.flow import CV_DIR, run_flow, stream_flow
+from src.generation.mcp_client import call_tool
 
 app = FastAPI(title="Elara API")
 
@@ -54,3 +56,17 @@ def download(filename: str):
         raise HTTPException(status_code=404)
     clean_name = re.sub(r"_[0-9a-f]{8}\.pdf$", ".pdf", path.name)
     return FileResponse(path, media_type="application/pdf", filename=clean_name)
+
+
+activity_cache = {"at": 0.0, "data": {"events": []}}
+
+
+@app.get("/activity")
+def activity():
+    if time.time() - activity_cache["at"] > 600:
+        try:
+            activity_cache["data"] = json.loads(call_tool("recent_activity", {"limit": 4}))
+            activity_cache["at"] = time.time()
+        except Exception as error:
+            print(f"[mcp error] {type(error).__name__}: {error}", flush=True)
+    return activity_cache["data"]

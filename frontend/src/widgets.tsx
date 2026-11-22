@@ -1,15 +1,24 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export function RichText({ text }: { text: string }) {
   const cleaned = text.replace(/^\s*[*-]\s+/gm, "\u2022 ");
-  const pieces = cleaned.split(/(\*\*[^*]+\*\*)/g);
+  const pieces = cleaned.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/g);
   return (
     <>
-      {pieces.map((piece, i) =>
-        piece.startsWith("**") && piece.endsWith("**") && piece.length > 4
-          ? <strong key={i}>{piece.slice(2, -2)}</strong>
-          : <span key={i}>{piece}</span>
-      )}
+      {pieces.map((piece, i) => {
+        if (piece.startsWith("**") && piece.endsWith("**") && piece.length > 4) return <strong key={i}>{piece.slice(2, -2)}</strong>;
+        const markdown = piece.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+        const href = markdown ? markdown[2] : /^https?:\/\//.test(piece) ? piece : null;
+        if (href) {
+          const label = markdown ? markdown[1] : piece.replace(/^https?:\/\//, "").replace(/\/$/, "");
+          return (
+            <a key={i} href={href} target="_blank" rel="noreferrer" className="underline" style={{ color: "var(--cyan)" }}>
+              {label}
+            </a>
+          );
+        }
+        return <span key={i}>{piece}</span>;
+      })}
     </>
   );
 }

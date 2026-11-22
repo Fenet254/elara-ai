@@ -1,6 +1,6 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API, clock, firstMessage, forSpeech } from "./data";
-import type { Extra, Message, Mode, NavEntry, Theme } from "./data";
+import type { Extra, Message, Mode, NavEntry, Source, Theme } from "./data";
 import { profile } from "./profile";
 
 export function useElara() {
@@ -16,11 +16,14 @@ export function useElara() {
   const [rightOpen, setRightOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [topic, setTopic] = useState("idle");
+  const [focus, setFocus] = useState<Source[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const recognizerRef = useRef<any>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const box = bottomRef.current?.parentElement;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [messages, waiting]);
 
   const addElaraLine = (text: string) =>
@@ -73,7 +76,10 @@ export function useElara() {
           extra,
           files: event.files ?? [],
           options: event.options ?? [],
+          sources: event.sources ?? [],
         };
+        setTopic(event.topic ?? "idle");
+        setFocus(event.sources ?? []);
         setMessages((prev) => (started ? [...prev.slice(0, -1), finalMessage] : [...prev, finalMessage]));
         started = true;
         speak(full, byVoice);
@@ -115,6 +121,8 @@ export function useElara() {
     setMessages([firstMessage()]);
     setDraft("");
     setActiveNav("New Chat");
+    setTopic("idle");
+    setFocus([]);
     setLeftOpen(false);
     setRightOpen(false);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
@@ -212,7 +220,7 @@ export function useElara() {
   return {
     messages, draft, setDraft, mode, setMode, waiting, activeNav, theme, voiceOn, setVoiceOn,
     listening, leftOpen, setLeftOpen, rightOpen, setRightOpen, focusMode, setFocusMode,
-    bottomRef, ask, startOver, writeEmail, openUpwork, chooseNav, startMic,
+    bottomRef, topic, focus, ask, startOver, writeEmail, openUpwork, chooseNav, startMic,
     toggleFullscreen, resetView, flipTheme,
   };
 }

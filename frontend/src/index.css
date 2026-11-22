@@ -215,3 +215,30 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @media (prefers-reduced-motion: reduce) {
   .coder-img, .coder-scan, .coder-row, .coder-caret, .coder-sym { animation: none; }
 }
+
+.coder-card { aspect-ratio: 5 / 4; }
+.coder-img { object-fit: cover; }
+.coder-monitor { position: absolute; left: 75%; top: 31%; width: 20%; height: 28%; overflow: hidden; mix-blend-mode: screen; opacity: .6; pointer-events: none; }
+.coder-feed { display: flex; flex-direction: column; gap: 5px; animation: coderFeed 6s linear infinite; }
+.coder-feed span { display: block; height: 3px; border-radius: 2px; background: #7ee8ff; }
+.coder-feed span:nth-child(3n) { background: #ffd37e; }
+.coder-feed span:nth-child(4n) { background: #b6ff9e; }
+@keyframes coderFeed { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+.coder-keys { position: absolute; left: 60%; top: 77%; width: 34%; height: 9%; border-radius: 6px; background: linear-gradient(90deg, transparent, rgba(85, 226, 247, .6), transparent); mix-blend-mode: screen; transform: rotate(14deg); pointer-events: none; animation: coderKeys 1.3s ease-in-out infinite; }
+@keyframes coderKeys { 0%, 100% { opacity: .15; } 20% { opacity: .7; } 35% { opacity: .25; } 55% { opacity: .85; } 75% { opacity: .3; } }
+.coder-sym.s1 { top: 6%; left: 4%; }
+.coder-sym.s2 { top: 8%; right: 24%; }
+.coder-sym.s3 { top: 50%; left: 3%; }
+.coder-sym.s4 { top: 30%; right: 3%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .coder-feed, .coder-keys { animation: none; }
+}
+
+.elara-avatar { width: 44px; height: 44px; flex-shrink: 0; filter: drop-shadow(0 0 5px rgba(85, 226, 247, .7)); animation: elaraGlow 3s ease-in-out infinite; }
+.elara-orbit { transform-box: view-box; transform-origin: 50% 50%; animation: elaraSpin 6s linear infinite; }
+.elara-eyes { transform-box: fill-box; transform-origin: center; animation: elaraBlink 4.5s infinite; }
+@keyframes elaraSpin { to { transform: rotate(360deg); } }
+@keyframes elaraBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes elaraGlow { 0%, 100% { filter: drop-shadow(0 0 4px rgba(85, 226, 247, .55)); } 50% { filter: drop-shadow(0 0 10px rgba(85, 226, 247, .95)); } }
+@media (prefers-reduced-motion: reduce) { .elara-avatar, .elara-orbit, .elara-eyes { animation: none; } }

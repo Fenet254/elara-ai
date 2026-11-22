@@ -1,4 +1,4 @@
-﻿import { ExternalLink, Globe, Mail, Maximize2, Menu, Mic, Minus, Plus, Send, User, X } from "lucide-react";
+import { ExternalLink, Globe, Mail, Maximize2, Menu, Mic, Minus, Plus, Send, User, X } from "lucide-react";
 import { GithubMark, LinkedinMark } from "./icons";
 import { LeftBar } from "./LeftBar";
 import { RightBar } from "./RightBar";
@@ -104,6 +104,8 @@ export default function App() {
             open={el.rightOpen}
             focusMode={el.focusMode}
             voiceOn={el.voiceOn}
+            topic={el.topic}
+            focus={el.focus}
             onClose={() => el.setRightOpen(false)}
             onAsk={(text) => el.ask(text)}
             onVoice={() => el.setVoiceOn(!el.voiceOn)}

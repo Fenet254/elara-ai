@@ -14,7 +14,10 @@ export type Message = {
   extra?: Extra;
   files?: { name: string; url: string }[];
   options?: string[];
+  sources?: Source[];
 };
+
+export type Source = { title: string; source: string; category?: string; tags?: string; status?: string; url?: string };
 
 export type NavEntry = { label: string; icon: LucideIcon; ask: string; extra?: Extra };
 

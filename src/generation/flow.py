@@ -13,6 +13,8 @@ from langgraph.graph import END, START, StateGraph
 from src.generation.chat import AnswerError, answer_stream
 from src.generation.cv_generator import generate_cv
 
+from src.generation.extras import GITHUB_LIVE, LINKS_ASK, LINKS_PATTERN, chat_node, github_node, links_node
+
 CV_DIR = Path(__file__).resolve().parents[2] / "data" / "generated_cvs"
 CV_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -44,7 +46,6 @@ FUN_FACTS = [
     "She built a digital queue and token system for the Fayda National ID Hackathon in about a week, and her team made it to the virtual phase of the national competition.",
     "At INSA her mentor made the interns explain their code line by line, out loud. It felt slow at first, and now she traces every bug the same way.",
     "Her curiosity about tech started around age 14 with one question: how does clicking a link open another page? The questions got a lot harder, but they never stopped.",
-    "The chatbot you're talking to is one of her projects. Before it answers, it searches her notes with keyword matching, vector search and a reranker, so it doesn't make things up.",
 ]
 
 FUN_OPENERS = [
@@ -73,6 +74,8 @@ class State(TypedDict, total=False):
     options: List[str]
     history: List[list]
     seen_facts: List[int]
+    topic: str
+    sources: List[dict]
 
 
 def detect_area(text):
@@ -124,6 +127,10 @@ def classify(state):
         return {"intent": "make", "area": area}
     if re.search(FUN_PATTERN, query, re.I):
         return {"intent": "fun", "awaiting_area": False}
+    if re.search(GITHUB_LIVE, query, re.I):
+        return {"intent": "github", "awaiting_area": False}
+    if re.search(LINKS_PATTERN, query, re.I) and re.search(LINKS_ASK, query, re.I):
+        return {"intent": "links", "awaiting_area": False}
     return {"intent": "chat", "awaiting_area": False}
 
 
@@ -170,26 +177,7 @@ def make_cv(state):
     }
 
 
-def chat_node(state):
-    try:
-        write = get_stream_writer()
-    except Exception:
-        write = None
 
-    pieces = []
-    try:
-        for piece in answer_stream(state["query"], state.get("mode", "professional"), state.get("history", [])):
-            pieces.append(piece)
-            if write:
-                write({"token": piece})
-    except AnswerError as error:
-        message = str(error)
-        if write:
-            write({"token": message})
-        return {"reply": message}
-
-    reply = "".join(pieces).strip()
-    return {"reply": reply, "history": remember(state, reply)}
 
 
 def fun_fact_node(state):
@@ -219,15 +207,31 @@ graph.add_node("ask_area", ask_area)
 graph.add_node("make_cv", make_cv)
 graph.add_node("chat", chat_node)
 graph.add_node("fun_fact", fun_fact_node)
+graph.add_node("links_node", links_node)
+graph.add_node("github_node", github_node)
 graph.add_edge(START, "classify")
-graph.add_conditional_edges("classify", lambda state: state["intent"], {"ask": "ask_area", "make": "make_cv", "chat": "chat", "fun": "fun_fact"})
-for node_name in ("ask_area", "make_cv", "chat", "fun_fact"):
+graph.add_conditional_edges(
+    "classify",
+    lambda state: state["intent"],
+    {"ask": "ask_area", "make": "make_cv", "chat": "chat", "fun": "fun_fact", "links": "links_node", "github": "github_node"},
+)
+for node_name in ("ask_area", "make_cv", "chat", "fun_fact", "links_node", "github_node"):
     graph.add_edge(node_name, END)
 flow_app = graph.compile(checkpointer=MemorySaver())
 
 
 def fresh_input(query, mode):
-    return {"query": query, "mode": mode, "intent": "", "area": None, "reply": "", "files": [], "options": []}
+    return {
+        "query": query,
+        "mode": mode,
+        "intent": "",
+        "area": None,
+        "reply": "",
+        "files": [],
+        "options": [],
+        "topic": "idle",
+        "sources": [],
+    }
 
 
 def run_flow(query, mode="professional", session_id="default"):
@@ -239,6 +243,8 @@ def run_flow(query, mode="professional", session_id="default"):
         "response": result["reply"],
         "files": result.get("files", []),
         "options": result.get("options", []),
+        "topic": result.get("topic", "idle"),
+        "sources": result.get("sources", []),
     }
 
 
@@ -254,9 +260,12 @@ def stream_flow(query, mode="professional", session_id="default"):
             "response": values.get("reply", ""),
             "files": values.get("files", []),
             "options": values.get("options", []),
+            "topic": values.get("topic", "idle"),
+            "sources": values.get("sources", []),
         }
-    except Exception:
-        yield {"done": True, "response": "Something went wrong on my side. Please try again.", "files": [], "options": []}
+    except Exception as error:
+        print(f"[flow error] {type(error).__name__}: {error}", flush=True)
+        yield {"done": True, "response": "Something went wrong on my side. Please try again.", "files": [], "options": [], "topic": "idle", "sources": []}
 
 
 if __name__ == "__main__":

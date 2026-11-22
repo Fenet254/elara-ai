@@ -1,4 +1,4 @@
-﻿from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -16,7 +16,7 @@ from reportlab.platypus import (
     Spacer,
 )
 
-from generation.cv_data import CV_DATA
+from src.generation.cv_data import CV_DATA
 
 ACCENT = colors.HexColor("#1c3d5a")
 ACCENT_LIGHT = colors.HexColor("#eef3f8")
@@ -35,7 +35,7 @@ AREA_TAGS = {
     "frontend": {"frontend"},
     "backend": {"backend"},
     "ai_ml": {"ai_ml"},
-    "fullstack": {"frontend", "backend"},
+    "fullstack": {"fullstack"},
 }
 
 

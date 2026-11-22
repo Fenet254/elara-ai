@@ -1,17 +1,17 @@
-﻿import os
+import os
+import random
 import re
-import sys
 import time
 import uuid
 from pathlib import Path
 from typing import List, Optional, TypedDict
 
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from generation.chat import answer
-from generation.cv_generator import generate_cv
+from src.generation.chat import AnswerError, answer_stream
+from src.generation.cv_generator import generate_cv
 
 CV_DIR = Path(__file__).resolve().parents[2] / "data" / "generated_cvs"
 CV_DIR.mkdir(parents=True, exist_ok=True)
@@ -33,6 +33,34 @@ LABELS = {"frontend": "Frontend", "backend": "Backend", "fullstack": "FullStack"
 SPOKEN = {"frontend": "frontend", "backend": "backend", "fullstack": "full-stack", "ai_ml": "AI/ML"}
 
 
+FUN_PATTERN = r"\b(fun[\s-]?facts?|something (?:fun|funny|interesting)|surprise me)\b"
+
+FUN_FACTS = [
+    "Fenet's first program printed Hello, World! in C++ in Grade 10. It ran, she got so excited that she jumped out of her chair, and she has felt like a real programmer ever since.",
+    "Her first real project was a calculator. Addition, subtraction and multiplication behaved. Division took almost two weeks, a lot of Googling and a pile of tutorials before it finally worked.",
+    "Her first website was a To-Do app that forgot every task the moment you refreshed the page, because she hadn't learned how to store data yet.",
+    "Her 2025 coding recap says she made 1,293 commits, kept a 32-day streak going, and that her most active day was Tuesday.",
+    "Out of 198 teams that applied to Reboot the Earth 2025, her team Green Guardians made the final 12, after two days of working day and night on a climate idea built on AI and agriculture.",
+    "She built a digital queue and token system for the Fayda National ID Hackathon in about a week, and her team made it to the virtual phase of the national competition.",
+    "At INSA her mentor made the interns explain their code line by line, out loud. It felt slow at first, and now she traces every bug the same way.",
+    "Her curiosity about tech started around age 14 with one question: how does clicking a link open another page? The questions got a lot harder, but they never stopped.",
+    "The chatbot you're talking to is one of her projects. Before it answers, it searches her notes with keyword matching, vector search and a reranker, so it doesn't make things up.",
+]
+
+FUN_OPENERS = [
+    "Okay, here's a good one \U0001F604",
+    "Fun fact incoming \U0001F680",
+    "Ready for this one? \U0001F60F",
+    "Alright, story time \U0001F4D6",
+]
+
+FUN_CLOSERS = [
+    "Want another one? I've got more \U0001F609",
+    "Another one? Just say the word \U0001F604",
+    "I could do this all day \U0001F60E",
+]
+
+
 class State(TypedDict, total=False):
     query: str
     mode: str
@@ -44,6 +72,7 @@ class State(TypedDict, total=False):
     files: List[dict]
     options: List[str]
     history: List[list]
+    seen_facts: List[int]
 
 
 def detect_area(text):
@@ -93,6 +122,8 @@ def classify(state):
         return {"intent": "ask", "company": detect_company(query) or state.get("company")}
     if state.get("awaiting_area") and area:
         return {"intent": "make", "area": area}
+    if re.search(FUN_PATTERN, query, re.I):
+        return {"intent": "fun", "awaiting_area": False}
     return {"intent": "chat", "awaiting_area": False}
 
 
@@ -140,10 +171,46 @@ def make_cv(state):
 
 
 def chat_node(state):
-    reply = answer(state["query"], state.get("mode", "professional"), state.get("history", []))
-    if reply.startswith("[Error"):
-        return {"reply": reply}
+    try:
+        write = get_stream_writer()
+    except Exception:
+        write = None
+
+    pieces = []
+    try:
+        for piece in answer_stream(state["query"], state.get("mode", "professional"), state.get("history", [])):
+            pieces.append(piece)
+            if write:
+                write({"token": piece})
+    except AnswerError as error:
+        message = str(error)
+        if write:
+            write({"token": message})
+        return {"reply": message}
+
+    reply = "".join(pieces).strip()
     return {"reply": reply, "history": remember(state, reply)}
+
+
+def fun_fact_node(state):
+    seen = state.get("seen_facts", [])
+    pool = [i for i in range(len(FUN_FACTS)) if i not in seen]
+    if not pool:
+        seen = []
+        pool = list(range(len(FUN_FACTS)))
+    pick = random.choice(pool)
+    fact = FUN_FACTS[pick]
+    if state.get("mode") == "fun":
+        reply = f"{random.choice(FUN_OPENERS)} {fact} {random.choice(FUN_CLOSERS)}"
+    else:
+        reply = fact
+    return {
+        "reply": reply,
+        "options": ["Another fun fact"],
+        "seen_facts": seen + [pick],
+        "awaiting_area": False,
+        "history": remember(state, reply),
+    }
 
 
 graph = StateGraph(State)
@@ -151,16 +218,21 @@ graph.add_node("classify", classify)
 graph.add_node("ask_area", ask_area)
 graph.add_node("make_cv", make_cv)
 graph.add_node("chat", chat_node)
+graph.add_node("fun_fact", fun_fact_node)
 graph.add_edge(START, "classify")
-graph.add_conditional_edges("classify", lambda state: state["intent"], {"ask": "ask_area", "make": "make_cv", "chat": "chat"})
-for node_name in ("ask_area", "make_cv", "chat"):
+graph.add_conditional_edges("classify", lambda state: state["intent"], {"ask": "ask_area", "make": "make_cv", "chat": "chat", "fun": "fun_fact"})
+for node_name in ("ask_area", "make_cv", "chat", "fun_fact"):
     graph.add_edge(node_name, END)
 flow_app = graph.compile(checkpointer=MemorySaver())
 
 
+def fresh_input(query, mode):
+    return {"query": query, "mode": mode, "intent": "", "area": None, "reply": "", "files": [], "options": []}
+
+
 def run_flow(query, mode="professional", session_id="default"):
     result = flow_app.invoke(
-        {"query": query, "mode": mode, "intent": "", "area": None, "reply": "", "files": [], "options": []},
+        fresh_input(query, mode),
         config={"configurable": {"thread_id": session_id}},
     )
     return {
@@ -168,6 +240,23 @@ def run_flow(query, mode="professional", session_id="default"):
         "files": result.get("files", []),
         "options": result.get("options", []),
     }
+
+
+def stream_flow(query, mode="professional", session_id="default"):
+    config = {"configurable": {"thread_id": session_id}}
+    try:
+        for kind, chunk in flow_app.stream(fresh_input(query, mode), config=config, stream_mode=["custom"]):
+            if kind == "custom" and "token" in chunk:
+                yield {"token": chunk["token"]}
+        values = flow_app.get_state(config).values
+        yield {
+            "done": True,
+            "response": values.get("reply", ""),
+            "files": values.get("files", []),
+            "options": values.get("options", []),
+        }
+    except Exception:
+        yield {"done": True, "response": "Something went wrong on my side. Please try again.", "files": [], "options": []}
 
 
 if __name__ == "__main__":

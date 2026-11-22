@@ -1,11 +1,12 @@
-﻿import re
+﻿import json
+import re
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from src.generation.flow import CV_DIR, run_flow
+from src.generation.flow import CV_DIR, run_flow, stream_flow
 
 app = FastAPI(title="Elara API")
 
@@ -31,6 +32,19 @@ def health():
 @app.post("/chat")
 def chat_endpoint(req: ChatRequest):
     return run_flow(req.query, req.mode, req.session_id)
+
+
+@app.post("/chat/stream")
+def chat_stream(req: ChatRequest):
+    def events():
+        for item in stream_flow(req.query, req.mode, req.session_id):
+            yield json.dumps(item) + "\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/downloads/{filename}")

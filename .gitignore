@@ -1,2 +1,4 @@
 .env
 data/generated_cvs/
+.idea/
+__pycache__/

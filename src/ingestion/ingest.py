@@ -17,7 +17,7 @@ def load_documents():
                 continue
             path = Path(root) / fname
             post = frontmatter.load(path)
-            content = post.content.strip()
+            content = "\n".join(line for line in post.content.splitlines() if "[TODO" not in line and "[DEPLOY_LINK]" not in line).strip()
             if not content:
                 continue
             docs.append({

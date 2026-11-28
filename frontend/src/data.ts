@@ -23,7 +23,7 @@ export type NavEntry = { label: string; icon: LucideIcon; ask: string; extra?: E
 
 export const NAV: NavEntry[] = [
   { label: "New Chat", icon: Home, ask: "" },
-  { label: "About Me", icon: User, ask: "Tell me about yourself" },
+  { label: "About Me", icon: User, ask: "Tell me about Fenet" },
   { label: "Skills", icon: Code2, ask: "What are your technical skills?" },
   { label: "My Projects", icon: FolderOpen, ask: "Show me your projects" },
   { label: "My Journey", icon: Rocket, ask: "Tell me about your journey", extra: "journey" },
@@ -35,7 +35,7 @@ export const NAV: NavEntry[] = [
 ];
 
 export const CHIPS: { label: string; ask: string; extra?: Extra }[] = [
-  { label: "About Fenet", ask: "Tell me about yourself" },
+  { label: "About Fenet", ask: "Tell me about Fenet" },
   { label: "Her Skills", ask: "What are your technical skills?" },
   { label: "View Projects", ask: "Show me your projects" },
   { label: "Her Journey", ask: "Tell me about your journey", extra: "journey" },

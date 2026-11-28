@@ -13,7 +13,8 @@ from langgraph.graph import END, START, StateGraph
 from src.generation.chat import AnswerError, answer_stream
 from src.generation.cv_generator import generate_cv
 
-from src.generation.extras import GITHUB_LIVE, LINKS_ASK, LINKS_PATTERN, chat_node, github_node, links_node
+from src.generation.extras import GITHUB_LIVE, LINKS_ASK, LINKS_PATTERN, SELF_PATTERN, chat_node, github_node, links_node, self_node
+from src.generation.intel import PROJECT_INTEL, explain_cv, job_node, looks_like_job, project_node, with_cache
 
 CV_DIR = Path(__file__).resolve().parents[2] / "data" / "generated_cvs"
 CV_DIR.mkdir(parents=True, exist_ok=True)
@@ -117,6 +118,8 @@ def remember(state, reply):
 
 def classify(state):
     query = state["query"]
+    if looks_like_job(query):
+        return {"intent": "job", "awaiting_area": False}
     wants_cv = bool(re.search(CV_PATTERN, query, re.I))
     area = detect_area(query)
     if wants_cv and area:
@@ -127,6 +130,10 @@ def classify(state):
         return {"intent": "make", "area": area}
     if re.search(FUN_PATTERN, query, re.I):
         return {"intent": "fun", "awaiting_area": False}
+    if re.search(PROJECT_INTEL, query, re.I):
+        return {"intent": "project", "awaiting_area": False}
+    if re.search(SELF_PATTERN, query, re.I):
+        return {"intent": "self", "awaiting_area": False}
     if re.search(GITHUB_LIVE, query, re.I):
         return {"intent": "github", "awaiting_area": False}
     if re.search(LINKS_PATTERN, query, re.I) and re.search(LINKS_ASK, query, re.I):
@@ -165,7 +172,7 @@ def make_cv(state):
     else:
         plain = f"Here's Fenet's {SPOKEN[area]} CV{where}, with the projects, skills and certificates that fit that area."
         playful = f"Here you go \U0001F389 Fenet's {SPOKEN[area]} CV{where}, trimmed to what matters for that role."
-    reply = tone(state, plain, playful)
+    reply = tone(state, plain, playful) + explain_cv(focus)
 
     return {
         "reply": reply,
@@ -205,17 +212,20 @@ graph = StateGraph(State)
 graph.add_node("classify", classify)
 graph.add_node("ask_area", ask_area)
 graph.add_node("make_cv", make_cv)
-graph.add_node("chat", chat_node)
+graph.add_node("chat", with_cache(chat_node))
 graph.add_node("fun_fact", fun_fact_node)
 graph.add_node("links_node", links_node)
 graph.add_node("github_node", github_node)
+graph.add_node("self_node", with_cache(self_node))
+graph.add_node("job_node", job_node)
+graph.add_node("project_node", with_cache(project_node))
 graph.add_edge(START, "classify")
 graph.add_conditional_edges(
     "classify",
     lambda state: state["intent"],
-    {"ask": "ask_area", "make": "make_cv", "chat": "chat", "fun": "fun_fact", "links": "links_node", "github": "github_node"},
+    {"ask": "ask_area", "make": "make_cv", "chat": "chat", "fun": "fun_fact", "links": "links_node", "github": "github_node", "self": "self_node", "job": "job_node", "project": "project_node"},
 )
-for node_name in ("ask_area", "make_cv", "chat", "fun_fact", "links_node", "github_node"):
+for node_name in ("ask_area", "make_cv", "chat", "fun_fact", "links_node", "github_node", "self_node", "job_node", "project_node"):
     graph.add_edge(node_name, END)
 flow_app = graph.compile(checkpointer=MemorySaver())
 

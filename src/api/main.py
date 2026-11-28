@@ -1,8 +1,10 @@
 import json
+import os
 import re
+import threading
 import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -18,6 +20,31 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+DAILY_LIMIT = int(os.getenv("DAILY_QUESTION_LIMIT", "40"))
+usage = {}
+
+LIMIT_EVENT = {
+    "done": True,
+    "response": "You have reached today's question limit for this visitor. Please come back tomorrow, or reach Fenet through the links at the top.",
+    "files": [],
+    "options": [],
+    "topic": "idle",
+    "sources": [],
+}
+
+
+def within_limit(request):
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = forwarded or (request.client.host if request.client else "unknown")
+    today = time.strftime("%Y-%m-%d")
+    entry = usage.get(ip)
+    if entry is None or entry["day"] != today:
+        entry = {"day": today, "count": 0}
+        usage[ip] = entry
+    entry["count"] += 1
+    return entry["count"] <= DAILY_LIMIT
 
 
 class ChatRequest(BaseModel):
@@ -37,7 +64,10 @@ def chat_endpoint(req: ChatRequest):
 
 
 @app.post("/chat/stream")
-def chat_stream(req: ChatRequest):
+def chat_stream(req: ChatRequest, request: Request):
+    if not within_limit(request):
+        return StreamingResponse(iter([json.dumps(LIMIT_EVENT) + "\n"]), media_type="application/x-ndjson")
+
     def events():
         for item in stream_flow(req.query, req.mode, req.session_id):
             yield json.dumps(item) + "\n"
@@ -70,3 +100,21 @@ def activity():
         except Exception as error:
             print(f"[mcp error] {type(error).__name__}: {error}", flush=True)
     return activity_cache["data"]
+
+
+def sync_loop():
+    from src.generation import brain
+    from src.ingestion import github_sync
+
+    time.sleep(90)
+    while True:
+        try:
+            github_sync.main(rebuild_index=False)
+            brain.refresh_brain()
+        except (Exception, SystemExit) as error:
+            print(f"[sync] {type(error).__name__}: {error}", flush=True)
+        time.sleep(float(os.getenv("SYNC_HOURS", "6")) * 3600)
+
+
+if os.getenv("AUTO_SYNC", "0") == "1":
+    threading.Thread(target=sync_loop, daemon=True).start()

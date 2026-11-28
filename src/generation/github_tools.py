@@ -1,6 +1,6 @@
-﻿from google.genai import types
+from google.genai import types
 
-from src.generation.chat import MODEL, client
+from src.generation.chat import available_models, client, cool_down
 from src.generation.mcp_client import call_tool
 
 DECLARATIONS = [
@@ -43,17 +43,24 @@ TOOL_SYSTEM = (
 
 
 def fetch_live(query):
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=query,
-        config=types.GenerateContentConfig(
-            system_instruction=TOOL_SYSTEM,
-            tools=[types.Tool(function_declarations=DECLARATIONS)],
-            tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode="ANY")),
-            max_output_tokens=600,
-            thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
-        ),
+    config = types.GenerateContentConfig(
+        system_instruction=TOOL_SYSTEM,
+        tools=[types.Tool(function_declarations=DECLARATIONS)],
+        tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode="ANY")),
+        max_output_tokens=600,
+        thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
     )
+    response = None
+    last_error = None
+    for model in available_models():
+        try:
+            response = client.models.generate_content(model=model, contents=query, config=config)
+            break
+        except Exception as error:
+            last_error = error
+            cool_down(model, str(error))
+    if response is None:
+        raise last_error
     calls = response.function_calls or []
     if not calls:
         return None

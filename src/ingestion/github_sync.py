@@ -19,7 +19,7 @@ PROCESSED = ROOT / "data" / "processed"
 HASH_FILE = ROOT / "data" / "github_sync.hash"
 API = "https://api.github.com"
 EXCLUDE = re.compile(r"deepobfus|doctransformer|obfuscat|\binsa\b", re.I)
-README_LIMIT = 6000
+README_LIMIT = 2500
 
 
 def call(path, raw=False):
@@ -82,7 +82,7 @@ def build_doc(repo, readme, languages):
     return frontmatter.dumps(frontmatter.Post(body, **meta))
 
 
-def main(force=False):
+def main(force=False, rebuild_index=True):
     if not TOKEN:
         print("No GITHUB_TOKEN in .env, so the limit is 60 requests per hour")
     repos = [r for r in list_repos() if not r["fork"] and r["name"].lower() != USER.lower()]
@@ -120,6 +120,10 @@ def main(force=False):
     previous = HASH_FILE.read_text(encoding="utf-8").strip() if HASH_FILE.exists() else ""
     if digest == previous and not force:
         print("No changes since the last sync, index untouched")
+        return
+
+    if not rebuild_index:
+        HASH_FILE.write_text(digest, encoding="utf-8")
         return
 
     try:

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
-export function RichText({ text }: { text: string }) {
-  const cleaned = text.replace(/^\s*[*-]\s+/gm, "\u2022 ");
-  const pieces = cleaned.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/g);
+function Inline({ text }: { text: string }) {
+  const pieces = text.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/g);
   return (
     <>
       {pieces.map((piece, i) => {
@@ -21,6 +21,56 @@ export function RichText({ text }: { text: string }) {
       })}
     </>
   );
+}
+
+const isRow = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+const isDivider = (line: string) => /^[\s|:-]+$/.test(line) && line.includes("-") && line.includes("|");
+const cells = (line: string) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+
+export function RichText({ text }: { text: string }) {
+  const lines = text.replace(/^\s*[*-]\s+/gm, "\u2022 ").split("\n");
+  const blocks: ReactNode[] = [];
+  let buffer: string[] = [];
+  let i = 0;
+
+  const flush = () => {
+    if (buffer.length > 0) {
+      blocks.push(<span key={`t${blocks.length}`}><Inline text={buffer.join("\n")} /></span>);
+      buffer = [];
+    }
+  };
+
+  while (i < lines.length) {
+    if (isRow(lines[i]) && i + 1 < lines.length && isDivider(lines[i + 1])) {
+      flush();
+      const head = cells(lines[i]);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && isRow(lines[i])) {
+        rows.push(cells(lines[i]));
+        i += 1;
+      }
+      blocks.push(
+        <div key={`b${blocks.length}`} className="overflow-x-auto my-2">
+          <table className="text-[13px] border-collapse">
+            <thead>
+              <tr>{head.map((cell, c) => <th key={c} className="text-left px-3 py-1.5 border-b border-[var(--edge)] font-semibold"><Inline text={cell} /></th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r}>{row.map((cell, c) => <td key={c} className="px-3 py-1.5 border-b border-[var(--edge)] align-top"><Inline text={cell} /></td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    } else {
+      buffer.push(lines[i]);
+      i += 1;
+    }
+  }
+  flush();
+  return <>{blocks}</>;
 }
 
 export function LiveClock() {

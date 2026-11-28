@@ -1,5 +1,6 @@
-﻿import json
+import json
 import re
+from pathlib import Path
 
 from langgraph.config import get_stream_writer
 
@@ -157,6 +158,69 @@ def github_node(state):
         "topic": "project",
         "sources": sources,
         "options": REVEAL["project"],
+        "history": remember(state, reply),
+    }
+
+
+SELF_PATTERN = r"\b(?:who (?:are|r) (?:you|u)\b|who is elara|what are you|abo+ut (?:your\s*self|you\b)|introduce (?:your\s*self|you\b)|what can you do|what do you do|how do you work|(?:how|what) (?:were|are) you (?:built|made|created)|your (?:architecture|features|capabilities|functionality|abilities))"
+
+SELF_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "identity" / "47_elara_system.md"
+
+SELF_RULE = (
+    "The visitor is asking about YOU, Elara. Ignore any earlier length guidance. Answer in the first person with these bold section titles, "
+    "in this order, and never stop before the last one: "
+    "1. Who I am and who built me. "
+    "2. What I can do. "
+    "3. The technologies I am built with: explain each one separately in a full paragraph and say what it does for visitors, covering "
+    "the React, TypeScript, Vite and Tailwind frontend with streaming and voice, the FastAPI backend, LangGraph orchestration with its "
+    "classifier, routing steps and per-visitor memory, Gemini through the google-genai SDK, the knowledge notes and how they are read, "
+    "Gemini function calling (tool calling), my own MCP server and the MCP client in the backend, the GitHub sync, and the ReportLab CV generator. "
+    "4. How a GitHub question works, step by step, from the visitor's message to the answer. "
+    "5. How I learn new things. "
+    "6. What I cannot do yet, including LangChain and the PageIndex tree, which are planned and not built. "
+    "Write at least 900 words in total. Use only what the document says and never claim a capability it does not list. "
+    "Never describe yourself as different from a search box, never mention keyword matching as something you avoid, "
+    "and never say you cite notes or show sources."
+)
+
+
+def self_node(state):
+    try:
+        write = get_stream_writer()
+    except Exception:
+        write = None
+
+    query = state["query"]
+    document = SELF_PATH.read_text(encoding="utf-8-sig") if SELF_PATH.is_file() else ""
+    if not document:
+        return chat_node(state)
+
+    sources = [{
+        "title": "Elara technical documentation",
+        "source": "identity/47_elara_system.md",
+        "category": "identity",
+        "tags": "elara,architecture",
+        "status": "",
+        "url": "",
+    }]
+    pieces = []
+    try:
+        for piece in answer_stream(f"{query}\n\n{SELF_RULE}", state.get("mode", "professional"), state.get("history", []), (document, sources, False)):
+            pieces.append(piece)
+            if write:
+                write({"token": piece})
+    except AnswerError as error:
+        message = str(error)
+        if write:
+            write({"token": message})
+        return {"reply": message}
+
+    reply = "".join(pieces).strip()
+    return {
+        "reply": reply,
+        "topic": "idle",
+        "sources": sources,
+        "options": ["What has she built?", "Show her GitHub", "Can I get her CV?"],
         "history": remember(state, reply),
     }
 

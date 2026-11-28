@@ -1,6 +1,6 @@
 from google.genai import types
 
-from src.generation.chat import available_models, client, cool_down
+from src.generation.chat import available_models, cool_down, quick as client
 from src.generation.mcp_client import call_tool
 
 DECLARATIONS = [

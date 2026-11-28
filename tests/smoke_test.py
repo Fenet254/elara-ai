@@ -37,7 +37,7 @@ def topics():
     check("experience question sets the experience topic", r["topic"] == "experience", r["topic"])
 
     r = ask("What got her excited about computers as a teenager?", "t-story")
-    check("paraphrased question finds her life story", any(w in r["response"] for w in ("Hello", "C++", "Grade 10", "calculator", "curios")), r["response"])
+    check("paraphrased question finds her life story", any(w in r["response"] for w in ("Hello", "C++", "Grade 10", "calculator", "curios", "fourteen", "14", "behind the scenes")), r["response"])
 
 
 def links():

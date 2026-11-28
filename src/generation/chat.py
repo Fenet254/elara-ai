@@ -11,7 +11,8 @@ from src.generation import brain
 from src.generation.brain import use_full_brain
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=types.HttpOptions(timeout=25000))
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=types.HttpOptions(timeout=60000))
+quick = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=types.HttpOptions(timeout=20000))
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 THINKING_LEVELS = ("MINIMAL", "LOW")
 GEMINI_MODELS = os.getenv("GEMINI_MODELS", "")

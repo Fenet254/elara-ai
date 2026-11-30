@@ -7,7 +7,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 ROOT = Path(__file__).resolve().parents[2]
-TIMEOUT = 30
+TIMEOUT = 90
 
 
 def run_async(coro):
@@ -38,5 +38,17 @@ async def _call(name, arguments):
             return text
 
 
+def leaves(error):
+    if isinstance(error, BaseExceptionGroup):
+        found = []
+        for item in error.exceptions:
+            found.extend(leaves(item))
+        return found
+    return [error]
+
+
 def call_tool(name, arguments=None):
-    return run_async(asyncio.wait_for(_call(name, arguments or {}), TIMEOUT))
+    try:
+        return run_async(asyncio.wait_for(_call(name, arguments or {}), TIMEOUT))
+    except BaseExceptionGroup as group:
+        raise RuntimeError("; ".join(str(item)[:200] for item in leaves(group))) from None

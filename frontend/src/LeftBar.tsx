@@ -1,7 +1,7 @@
-﻿import { Briefcase, Gamepad2, Moon, Sparkles, Sun, X } from "lucide-react";
+import { Briefcase, Gamepad2, Moon, Sparkles, Sun, X } from "lucide-react";
 import { NAV } from "./data";
 import type { Mode, NavEntry, Theme } from "./data";
-import { LiveClock } from "./widgets";
+import { Activity } from "./Activity";
 
 type Props = {
   open: boolean;
@@ -64,9 +64,7 @@ export function LeftBar({ open, focusMode, activeNav, mode, theme, onClose, onPi
         </div>
       </div>
 
-      <div className="panel p-4 shrink-0">
-        <LiveClock />
-      </div>
+      <Activity />
     </aside>
   );
 }

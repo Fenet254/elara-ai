@@ -1,5 +1,8 @@
+import os
 import re
 import sys
+
+os.environ["ANSWER_CACHE"] = "0"
 
 from src.generation.flow import run_flow
 
@@ -80,7 +83,9 @@ def selfdesc():
     check("self description is long", len(text) > 3500, len(text))
     check("self description covers every technology", all(w in text for w in ("React", "FastAPI", "LangGraph", "Gemini", "MCP", "ReportLab")), text[-300:])
     check("self description explains tool calling", "tool calling" in text.lower() or "function calling" in text.lower(), text[-300:])
-    check("self description is honest about LangChain", "LangChain" not in text or any(w in text.lower() for w in ("planned", "not yet", "not built", "not used")), text[-300:])
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", text) if "langchain" in s.lower()]
+    negated = all(re.search(r"\b(not|never|no|planned|without|isn't|don't|doesn't)\b|n't", s.lower()) for s in sentences)
+    check("self description is honest about LangChain", negated, sentences)
     check("self description drops the removed lines", "search box" not in text.lower() and "transparent sourcing" not in text.lower(), text[:300])
     check("self description cites the technical documentation", bool(r["sources"]) and r["sources"][0]["title"] == "Elara technical documentation", r["sources"])
 

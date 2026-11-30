@@ -1,11 +1,15 @@
+import hashlib
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -14,30 +18,71 @@ USER = os.getenv("GITHUB_USER", "Fenet254")
 TOKEN = os.getenv("GITHUB_TOKEN", "")
 API = "https://api.github.com"
 EXCLUDE = re.compile(r"deepobfus|doctransformer|obfuscat|\binsa\b", re.I)
+CACHE_DIR = ROOT / "data" / "github_cache"
+
+SESSION = requests.Session()
+SESSION.mount(
+    "https://",
+    HTTPAdapter(max_retries=Retry(total=4, connect=4, read=2, backoff_factor=0.5, status_forcelist=(502, 503, 504), allowed_methods=("GET",))),
+)
 
 mcp = FastMCP("fenet-github")
 
 
-def get(path, raw=False):
+class Stored:
+    def __init__(self, text):
+        self.text = text
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def fetch(path, raw):
     headers = {
         "Accept": "application/vnd.github.raw+json" if raw else "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     if TOKEN:
         headers["Authorization"] = f"Bearer {TOKEN}"
-    res = requests.get(f"{API}{path}", headers=headers, timeout=20)
-    if res.status_code == 401 and "Authorization" in headers:
-        headers.pop("Authorization")
-        res = requests.get(f"{API}{path}", headers=headers, timeout=20)
-    res.raise_for_status()
+    last = None
+    for attempt in range(4):
+        try:
+            res = SESSION.get(f"{API}{path}", headers=headers, timeout=(5, 30))
+            if res.status_code == 401 and "Authorization" in headers:
+                headers.pop("Authorization")
+                res = SESSION.get(f"{API}{path}", headers=headers, timeout=(5, 30))
+            res.raise_for_status()
+            return res
+        except requests.HTTPError:
+            raise
+        except requests.RequestException as error:
+            last = error
+            time.sleep(1 + attempt)
+    raise last
+
+
+
+def get(path, raw=False, fresh=False):
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    file = CACHE_DIR / (hashlib.sha1(f"{path}|{raw}".encode()).hexdigest() + ".txt")
+    ttl = 600 if "/events/" in path else 3600
+    if not fresh and file.is_file() and time.time() - file.stat().st_mtime < ttl:
+        return Stored(file.read_text(encoding="utf-8"))
+    try:
+        res = fetch(path, raw)
+    except requests.RequestException:
+        if file.is_file():
+            return Stored(file.read_text(encoding="utf-8"))
+        raise
+    file.write_text(res.text, encoding="utf-8")
     return res
 
 
-def visible_repos():
+def visible_repos(fresh=False):
     repos = []
     page = 1
     while True:
-        batch = get(f"/users/{USER}/repos?per_page=100&type=owner&sort=pushed&page={page}").json()
+        batch = get(f"/users/{USER}/repos?per_page=100&type=owner&sort=pushed&page={page}", fresh=fresh).json()
         repos.extend(batch)
         if len(batch) < 100:
             break
@@ -48,6 +93,10 @@ def visible_repos():
         and repo["name"].lower() != USER.lower()
         and not EXCLUDE.search(" ".join([repo["name"], repo.get("description") or "", " ".join(repo.get("topics") or [])]))
     ]
+
+
+def refresh_cache():
+    return visible_repos(fresh=True)
 
 
 def brief(repo):
@@ -82,7 +131,7 @@ def get_repo(name: str) -> str:
     languages = list(get(f"/repos/{USER}/{match['name']}/languages").json())[:5]
     try:
         readme = get(f"/repos/{USER}/{match['name']}/readme", raw=True).text
-    except requests.HTTPError:
+    except requests.RequestException:
         readme = ""
     if EXCLUDE.search(readme[:3000]):
         return json.dumps({"error": f"No public repository named {name}"})

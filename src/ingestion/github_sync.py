@@ -1,3 +1,4 @@
+import src.netfix
 import hashlib
 import os
 import re

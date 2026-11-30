@@ -1,3 +1,4 @@
+import src.netfix
 import os
 import re
 import time

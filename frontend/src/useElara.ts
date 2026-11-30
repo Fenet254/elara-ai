@@ -22,6 +22,10 @@ export function useElara() {
   const recognizerRef = useRef<any>(null);
 
   useEffect(() => {
+    fetch(`${API}/health`).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const box = bottomRef.current?.parentElement;
     if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [messages, waiting]);
@@ -110,7 +114,7 @@ export function useElara() {
 
       if (!finished && !started) addElaraLine("I didn't get a reply this time. Please try again.");
     } catch {
-      addElaraLine("I can't reach the backend right now. Make sure the API is running on port 8000.");
+      addElaraLine("I can't reach my server right now. If I was asleep, give me about a minute to wake up and try again.");
     } finally {
       setWaiting(false);
     }

@@ -1,4 +1,6 @@
+import src.netfix
 import json
+import pathlib
 import os
 import re
 import threading
@@ -12,11 +14,13 @@ from pydantic import BaseModel
 from src.generation.flow import CV_DIR, run_flow, stream_flow
 from src.generation.mcp_client import call_tool
 
+ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"] + [item.strip().rstrip("/") for item in os.getenv("ALLOWED_ORIGINS", "").split(",") if item.strip()]
+
 app = FastAPI(title="Elara API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -105,15 +109,26 @@ def activity():
 def sync_loop():
     from src.generation import brain
     from src.ingestion import github_sync
+    from src.mcp_server import github_server
 
-    time.sleep(90)
+    stamp = pathlib.Path(__file__).resolve().parents[2] / "data" / "github_sync.stamp"
+    hours = float(os.getenv("SYNC_HOURS", "6"))
+    time.sleep(60)
     while True:
         try:
-            github_sync.main(rebuild_index=False)
-            brain.refresh_brain()
-        except (Exception, SystemExit) as error:
-            print(f"[sync] {type(error).__name__}: {error}", flush=True)
-        time.sleep(float(os.getenv("SYNC_HOURS", "6")) * 3600)
+            github_server.refresh_cache()
+        except Exception as error:
+            print(f"[repo cache] {type(error).__name__}: {str(error)[:100]}", flush=True)
+        age = time.time() - stamp.stat().st_mtime if stamp.is_file() else None
+        if age is None or age > hours * 3600:
+            try:
+                github_sync.main(rebuild_index=False)
+                brain.refresh_brain()
+                stamp.parent.mkdir(parents=True, exist_ok=True)
+                stamp.write_text(str(time.time()))
+            except (Exception, SystemExit) as error:
+                print(f"[sync] {type(error).__name__}: {error}", flush=True)
+        time.sleep(1800)
 
 
 if os.getenv("AUTO_SYNC", "0") == "1":

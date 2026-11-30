@@ -111,3 +111,24 @@ export function SkillRing({ label, value, onClick }: { label: string; value: num
     </button>
   );
 }
+
+
+export function ClockPill() {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="panel glass-top hidden sm:flex shrink-0 flex-col items-center justify-center px-4 h-[46px] leading-tight">
+      <span className="neon text-[15px] tabular-nums" style={{ fontFamily: "Consolas, 'Courier New', monospace" }}>
+        {now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })}
+      </span>
+      <span className="text-[10px] soft">
+        {now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+      </span>
+    </div>
+  );
+}

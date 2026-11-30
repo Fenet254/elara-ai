@@ -4,7 +4,6 @@ import { QUICK_INFO } from "./data";
 import type { Source } from "./data";
 import { profile } from "./profile";
 import { CoderGirl } from "./coder";
-import { Activity } from "./Activity";
 
 const SKILL_ICONS = [Monitor, Server, Brain];
 
@@ -143,7 +142,6 @@ export function RightBar({ open, focusMode, voiceOn, topic, focus, onClose, onAs
               ))}
             </ul>
           </Card>
-        <Activity />
         </>
       )}
 

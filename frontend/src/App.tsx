@@ -5,6 +5,7 @@ import { RightBar } from "./RightBar";
 import { Messages } from "./Messages";
 import { profile } from "./profile";
 import { useElara } from "./useElara";
+import { ClockPill } from "./widgets";
 
 export default function App() {
   const el = useElara();
@@ -62,6 +63,7 @@ export default function App() {
                 </span>
                 <ExternalLink size={16} className="soft shrink-0" />
               </a>
+              <ClockPill />
               <div className="hidden sm:block">
                 <a className="icon-btn" href={profile.github} target="_blank" rel="noreferrer" aria-label="GitHub"><GithubMark /></a>
               </div>

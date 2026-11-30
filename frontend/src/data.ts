@@ -1,7 +1,7 @@
 import { Briefcase, Code2, Download, FolderOpen, GraduationCap, Home, Mail, MapPin, Rocket, Trophy, User } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export const API = "http://localhost:8000";
+export const API: string = (import.meta.env.VITE_API_URL as string | undefined) || "http://localhost:8000";
 
 export type Extra = "journey";
 export type Mode = "professional" | "fun";

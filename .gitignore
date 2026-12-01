@@ -3,3 +3,12 @@ data/generated_cvs/
 .idea/
 __pycache__/
 data/github_cache/
+*.pyc
+data/answer_cache.json
+data/github_repos.json
+data/github_sync.hash
+data/github_sync.stamp
+data/knowledge_gaps.md
+frontend/node_modules/
+frontend/dist/
+data/processed/

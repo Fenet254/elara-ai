@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import time
 
 os.environ["ANSWER_CACHE"] = "0"
@@ -71,14 +72,15 @@ def main():
     answered = []
     unchecked = []
     streak = 0
-    for index, question in enumerate(QUESTIONS):
+    questions = [q for q in QUESTIONS if not sys.argv[1:] or any(word.lower() in q.lower() for word in sys.argv[1:])]
+    for index, question in enumerate(questions):
         text = check(question, index)
         if text is None:
             unchecked.append(question)
             streak += 1
             print("FAILED    " + question)
             if streak >= 3:
-                unchecked.extend(QUESTIONS[index + 1:])
+                unchecked.extend(questions[index + 1:])
                 print("\nThree failures in a row: the connection or the quota is the problem. Fix that and run again.")
                 break
             continue

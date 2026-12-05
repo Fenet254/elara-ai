@@ -60,4 +60,4 @@ def pick(query):
             keys = []
         if not keys:
             keys = brain.rank_docs(query)
-    return brain.compose(keys)
+    return brain.compose(list(dict.fromkeys(list(keys) + brain.rank_docs(query, top=4))))

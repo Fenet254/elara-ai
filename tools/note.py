@@ -1,4 +1,4 @@
-﻿import json
+import json
 import re
 import sys
 from pathlib import Path
@@ -11,6 +11,8 @@ def main():
         sys.exit('usage: python -m tools.note "Title" "What you want Elara to know"')
     title = sys.argv[1].strip()
     body = " ".join(sys.argv[2:]).strip()
+    if "..." in body or "\u2026" in body or len(body) < 25:
+        sys.exit("The text looks like a placeholder. Write the real facts, without dots, in at least one full sentence.")
     numbers = [int(match.group(1)) for path in FOLDER.glob("*.md") if (match := re.match(r"(\d+)_", path.name))]
     number = max(numbers + [48]) + 1
     slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:50] or "note"

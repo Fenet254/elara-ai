@@ -3,7 +3,7 @@ import json
 from google.genai import types
 
 from src.generation import brain
-from src.generation.chat import available_models, cool_down, quick as client
+from src.generation.chat import cool_down, quick as client, side_models, thinking
 
 ROUTES = {}
 
@@ -25,7 +25,7 @@ ROUTER_RULE = (
 def ask_router(query):
     prompt = f"CATALOG:\n{brain.catalog()}\n\nVISITOR QUESTION:\n{query}\n\n{ROUTER_RULE}"
     last_error = None
-    for model in available_models():
+    for model in side_models():
         try:
             response = client.models.generate_content(
                 model=model,
@@ -33,7 +33,7 @@ def ask_router(query):
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     max_output_tokens=400,
-                    thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
+                    thinking_config=thinking(model),
                 ),
             )
             data = json.loads(response.text)

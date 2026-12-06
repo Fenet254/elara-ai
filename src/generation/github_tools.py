@@ -1,6 +1,6 @@
 from google.genai import types
 
-from src.generation.chat import available_models, cool_down, quick as client
+from src.generation.chat import cool_down, quick as client, side_models, thinking
 from src.generation.mcp_client import call_tool
 
 DECLARATIONS = [
@@ -52,9 +52,9 @@ def fetch_live(query):
     )
     response = None
     last_error = None
-    for model in available_models():
+    for model in side_models():
         try:
-            response = client.models.generate_content(model=model, contents=query, config=config)
+            response = client.models.generate_content(model=model, contents=query, config=config.model_copy(update={"thinking_config": thinking(model)}))
             break
         except Exception as error:
             last_error = error

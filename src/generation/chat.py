@@ -21,6 +21,21 @@ MODELS = list(dict.fromkeys([name.strip() for name in GEMINI_MODELS.split(",") i
 COOLDOWN = {}
 
 
+SIDE = [name.strip() for name in os.getenv("SIDE_MODELS", "gemini-2.5-flash-lite,gemini-2.5-flash").split(",") if name.strip()]
+
+
+def side_models():
+    now = time.time()
+    ready = [name for name in SIDE if COOLDOWN.get(name, 0) <= now]
+    return list(dict.fromkeys(ready + available_models()))
+
+
+def thinking(model, level="MINIMAL"):
+    if model.startswith("gemini-2."):
+        return types.ThinkingConfig(thinking_budget=0)
+    return types.ThinkingConfig(thinking_level=level)
+
+
 def available_models():
     now = time.time()
     ready = [name for name in MODELS if COOLDOWN.get(name, 0) <= now]

@@ -1,4 +1,4 @@
-# Elara — My AI-Powered Digital Representative
+# Elara My AI-Powered Digital Representative
 
 ![Eelara AI Assistant](screenshots/elara-preview.jpg) 
 
